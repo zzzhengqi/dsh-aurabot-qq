@@ -32,6 +32,7 @@ import { grantOwner } from '../core/workspace-move.js'
 import { withPromptCapture, currentPromptSources, memoryPromptRanges } from '../security/leak-guard.js'
 import { noticeText } from './notices.js'
 import { matchesMemoryKeyword, parseMemoryCommand } from '../features/memory.js'
+import { createContextGuard } from '../features/context-guard.js'
 
 // QQ 会话的工作区目录，第一次收到消息时自动创建。面板「连接」页能改（config.workspaceDir，#32）；
 // 没填就用环境变量 AURABOT_WORKSPACE，再没有：老安装沿用 C:\Aurabot\qq-chats，新安装放在用户目录下（不用往 C 盘根目录写）
@@ -594,6 +595,15 @@ export function createHub({ dsh, getConfig, log, onebot, stickers, tts, buildToo
     mounts.add(rec)
   }
 
+  // fork：对话长度控制。chatId 形如 private:QQ号 / group:群号，拆回模型选择需要的字段
+  const contextGuard = createContextGuard({
+    dsh, getConfig, log, map, saveMap, resolveAgent, resetChat,
+    targetOf: async (chatId) => {
+      const [kind, id] = String(chatId).split(':')
+      return resolveTarget(kind === 'group' ? { chatId, kind, groupId: id } : { chatId, kind, userId: id })
+    },
+  })
+
   // ---------- 发到 QQ ----------
   function targetOf(chatId) {
     const [kind, id] = String(chatId).split(':')
@@ -1102,7 +1112,11 @@ export function createHub({ dsh, getConfig, log, onebot, stickers, tts, buildToo
       if (chatId.startsWith('system:')) return // 已超时的后台轮次不能误发到 QQ
       if (!text) return release(chatId)
       // 发完再放开：发送期间来的消息也攒到下一段
-      deliver(chatId, text, { wantVoice, autoReply, userText: st.lastText || '', own: true }).catch((error) => log.warn('发送出错：', error.message)).finally(() => release(chatId))
+      deliver(chatId, text, { wantVoice, autoReply, userText: st.lastText || '', own: true }).catch((error) => log.warn('发送出错：', error.message)).finally(() => {
+        release(chatId)
+        // fork：数轮数，到上限在她空闲时压缩上下文（见 ../features/context-guard.js）
+        contextGuard.afterTurn(chatId).catch((error) => log.debug('对话长度控制出错：', error.message))
+      })
     }
   }
 
