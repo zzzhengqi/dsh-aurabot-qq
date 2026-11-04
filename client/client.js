@@ -1727,6 +1727,7 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
             { value: 'edge', label: '微软 edge-tts', desc: st.voice.edgeInstalled ? '在线，音色自然（已装好）' : '在线，音色自然（还没装）' },
             { value: 'cosyvoice', label: '本地 CosyVoice', desc: '自己部署的 CosyVoice 服务，可克隆音色' },
             { value: 'gptsovits', label: '本地 GPT-SoVITS', desc: 'GPT-SoVITS api_v2，用参考音频定音色' },
+            { value: 'breeze', label: 'BreezeBlue 云端', desc: 'Breeze TTS 2，上传一段样本就能克隆音色（按字数扣积分）' },
             { value: 'http', label: '其他 HTTP 接口', desc: '任意返回音频的地址' },
             { value: 'windows', label: 'Windows 自带', desc: '离线可用，机械感重一些' },
           ])),
@@ -1760,6 +1761,7 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
             h(Row, { key: 'a', label: '参考音频路径', hint: '服务那台电脑上的路径' }, f.text('voice.gptsovits.refAudio', { size: 'wide' })),
             h(Row, { key: 'p', label: '参考音频的文字' }, f.text('voice.gptsovits.promptText', { size: 'wide' })),
           ] : null,
+          draft.voice.engine === 'breeze' ? h(BreezePanel, { key: 'bz', draft, f, toast }) : null,
           draft.voice.engine === 'http' ? [
             h(Row, { key: 'u', label: '接口地址', hint: 'GET：地址里带 {text}；POST：填接口地址就行' }, f.text('voice.http.urlTemplate', { size: 'wide', placeholder: 'https://openspeech.bytedance.com/api/v1/tts' })),
             h(Row, { key: 'm', label: '请求方式' }, f.select('voice.http.method', [{ value: 'GET', label: 'GET' }, { value: 'POST', label: 'POST' }], { width: 140 })),
@@ -2306,6 +2308,54 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
           h('input', { type: 'checkbox', checked: Boolean(c.accepted), onChange: (e) => toggle(e.target.checked), style: { marginTop: 4 } }),
           h('span', null, VOICE_CONSENT_TEXT)),
         c.accepted && c.at ? h('div', { className: 'ab-muted ab-small', style: { marginTop: 6 } }, '确认于 ' + new Date(c.at).toLocaleString()) : null)
+    }
+
+    /** fork：BreezeBlue 云端语音设置 + 上传样本克隆音色。 */
+    function BreezePanel({ draft, f, toast }) {
+      const bz = draft.voice.breeze || {}
+      const [file, setFile] = useState(null)
+      const [vname, setVname] = useState('')
+      const [denoise, setDenoise] = useState(false)
+      const [busy, setBusy] = useState('')
+      const [preview, setPreview] = useState(null) // { id, src, needVerify }
+      const upload = async () => {
+        if (!file) return toast('先选一个样本文件', 'err')
+        if (file.size > 5 * 1024 * 1024) return toast('样本超过 5MB，剪短一点（Breeze 只分析前 60 秒）', 'err')
+        setBusy('正在上传样本、生成预览…')
+        try {
+          const r = await fetch(API + '/voice/breeze/clone?name=' + encodeURIComponent(file.name) + '&voiceName=' + encodeURIComponent(vname) + '&denoise=' + (denoise ? '1' : '0'), { method: 'POST', body: file }).then((x) => x.json()).catch((e) => ({ ok: false, message: '上传失败：' + e.message }))
+          if (!r.ok) return toast(r.message, 'err')
+          toast(r.message, 'ok')
+          const p = await get('/voice/breeze/preview?id=' + encodeURIComponent(r.generatedVoiceId))
+          setPreview({ id: r.generatedVoiceId, src: p.ok ? 'data:' + p.mime + ';base64,' + p.data : '', needVerify: r.requiresVerification })
+          if (!p.ok) toast(p.message, 'err')
+        } finally { setBusy('') }
+      }
+      const save = async () => {
+        setBusy('正在保存…')
+        try {
+          const r = await post('/voice/breeze/save', { id: preview.id, name: vname })
+          toast(r.message, r.ok ? 'ok' : 'err')
+          if (r.ok) setTimeout(() => location.reload(), 800)
+        } finally { setBusy('') }
+      }
+      return h('div', null,
+        h(Row, { label: 'API Key', hint: '以 brz_ 开头，在 BreezeBlue 控制台 → Developer → API Keys 创建；只存在本机。填完先点底部保存' }, f.text('voice.breeze.apiKey', { type: 'password', placeholder: bz.apiKeySet ? '已保存（不改就留空）' : 'brz_…' })),
+        h(Row, { label: '声音 voice_id', hint: bz.voiceName ? '当前：' + bz.voiceName : '上传样本克隆后会自动填上；也可以填 BreezeBlue 里已有的声音' }, f.text('voice.breeze.voiceId', { size: 'wide', placeholder: 'voc_…' })),
+        h(Row, { label: '语速' }, f.range('voice.breeze.speed', 0.5, 2, 0.1, (v) => v + ' 倍')),
+        h(Row, { label: '表演提示（可选）', hint: '用中文写，比如「温柔一点，像在耳边轻声说」' }, f.text('voice.breeze.instructions', { size: 'wide' })),
+        h('div', { className: 'ab-section-title' }, '上传样本克隆音色'),
+        h('div', { className: 'ab-muted ab-small', style: { marginBottom: 6 } }, '要求：一个人说话、没有背景音乐和杂音，至少 3 秒，不超过 5MB（mp3 / wav 等）。BreezeBlue 只分析前 60 秒、保留最多 30 秒。保存会占用一个声音槽位。需要先勾选上面的「声音授权声明」。'),
+        h('div', { className: 'ab-flex' },
+          h('input', { type: 'file', accept: 'audio/*', onChange: (e) => setFile(e.target.files && e.target.files[0]) }),
+          h('input', { className: 'ab-input sm', placeholder: '声音名字（可选）', value: vname, onChange: (e) => setVname(e.target.value) }),
+          h('label', { className: 'ab-flex', style: { gap: 4 } }, h('input', { type: 'checkbox', checked: denoise, onChange: (e) => setDenoise(e.target.checked) }), '先降噪'),
+          h(Btn, { small: true, kind: 'primary', disabled: Boolean(busy) || !file, onClick: upload }, '上传并生成预览')),
+        busy ? h('div', { className: 'ab-muted ab-small', style: { marginTop: 6 } }, h('i', { className: 'ab-spin' }), ' ' + busy) : null,
+        preview ? h('div', { className: 'ab-flex', style: { marginTop: 8 } },
+          preview.src ? h('audio', { src: preview.src, controls: true, style: { height: 32 } }) : null,
+          h(Btn, { small: true, kind: 'primary', disabled: Boolean(busy), onClick: save }, '满意，保存为我的声音'),
+          preview.needVerify ? h('span', { className: 'ab-muted ab-small' }, 'BreezeBlue 要求先在它的网页端验证声音，验证后再点保存') : null) : null)
     }
 
     /** fork：桌宠联动（dsh-pet）。即点即存，走 /save 的局部合并。 */

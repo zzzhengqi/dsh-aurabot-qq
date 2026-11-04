@@ -1,4 +1,6 @@
-// 内置模块清单（按启动顺序）。每个模块的说明见各自文件开头；写法和接口见 API.md。
+// 内置模块清单（按启动顺序）。
+// fork：停用了 bili（自动刷 B 站、点赞评论违反平台规则，易封号，也和陪伴无关）；源码保留在 src/bili 供空间日记取截图。
+//每个模块的说明见各自文件开头；写法和接口见 API.md。
 
 import stickers from './stickers/index.js'
 import voice from './voice/index.js'

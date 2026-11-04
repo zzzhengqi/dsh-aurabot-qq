@@ -9,7 +9,7 @@
 export const VOICE_CONSENT_TEXT = '我确认：导入或使用的声音是我本人的，或者我已经取得声音主人的同意（已故亲人的声音由我作为近亲属使用），只供我自己私下使用，不用来冒充他人、诈骗或传播。由此产生的责任由我自己承担。'
 
 /** 本地克隆音色引擎：没确认声明时不用它们。 */
-export const CLONE_ENGINES = ['gptsovits', 'cosyvoice'] // 通用 HTTP 接口多是在线 TTS，不在此列
+export const CLONE_ENGINES = ['gptsovits', 'cosyvoice', 'breeze'] // 通用 HTTP 接口多是在线 TTS，不在此列
 
 export function hasVoiceConsent(voiceCfg) {
   return Boolean(voiceCfg && voiceCfg.consent && voiceCfg.consent.accepted === true)

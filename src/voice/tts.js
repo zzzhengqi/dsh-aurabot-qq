@@ -4,6 +4,7 @@
 // 管线：文字 → TTS → 文件路径。任何一步失败由调用方退回发文字。（RVC 音色目前用在翻唱上，见 src/song/）
 
 import { CLONE_ENGINES, hasVoiceConsent } from '../features/voice-consent.js'
+import { breezeSpeech } from './breeze.js'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, statSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { buildWav } from './wav.js'
@@ -200,6 +201,11 @@ async function gptsovitsSynth(text, c) {
   return saveAudio(await fetchAudio(`${base}/tts?${q}`, { method: 'GET' }), 32000)
 }
 
+/** fork：BreezeBlue 云端语音（克隆音色），见 ./breeze.js。 */
+async function breezeSynth(text, c) {
+  return saveAudio(await breezeSpeech(text, c), 24000)
+}
+
 /** 请求头文本 → 对象。一行一个「Key: Value」，空行和 # 开头的行忽略。 */
 function parseHeaderText(raw) {
   const out = {}
@@ -288,7 +294,7 @@ export async function textToSpeech(text, opt = {}, log) {
   if (!clean) throw new Error('没有要念的文字')
   let file = ''
   let engine = ''
-  let local = { cosyvoice: cosyvoiceSynth, gptsovits: gptsovitsSynth, http: httpSynth }[opt.engine]
+  let local = { cosyvoice: cosyvoiceSynth, gptsovits: gptsovitsSynth, http: httpSynth, breeze: breezeSynth }[opt.engine]
   // fork：没确认声音授权声明，不用本地克隆音色引擎（见 ../features/voice-consent.js）
   if (local && CLONE_ENGINES.includes(opt.engine) && !hasVoiceConsent(opt)) {
     log?.warn(`还没在「语音」页确认声音授权声明，先不用 ${opt.engine}，改用在线语音`)

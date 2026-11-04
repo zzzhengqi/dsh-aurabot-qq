@@ -7,6 +7,8 @@ import { textToSpeech, edgeInstalled, installEdge, voiceConverters } from '../..
 import { createSongVoice } from '../../voice/rvc.js'
 import { toMono16k } from '../../voice/wav.js'
 import { fileOf } from '../../local/local.js'
+import { breezeClonePreview, breezePreviewAudio, breezeSaveVoice, BREEZE_CLONE_MAX_BYTES } from '../../voice/breeze.js'
+import { hasVoiceConsent } from '../../features/voice-consent.js'
 
 export default {
   id: 'voice',
@@ -57,6 +59,44 @@ export default {
       return { ok: true, engine, mime: file.endsWith('.wav') ? 'audio/wav' : 'audio/mpeg', data: buf.toString('base64') }
     })
     api.route('/voice/install', async () => installEdge(api.log))
+
+    // ---------- fork：BreezeBlue 克隆音色（上传样本 → 试听 → 保存成 voice_id） ----------
+    const breezeKey = () => api.config().voice.breeze.apiKey
+    const needConsent = () => (hasVoiceConsent(api.config().voice) ? null : { ok: false, needConsent: true, message: '先在这一页勾选「声音授权声明」' })
+    api.route('/voice/breeze/clone', async (req) => {
+      const blocked = needConsent()
+      if (blocked) return blocked
+      const q = http.query(req)
+      try {
+        const buf = await http.raw(req, BREEZE_CLONE_MAX_BYTES + 1024)
+        const r = await breezeClonePreview({ apiKey: breezeKey(), buf, filename: String(q.name || 'sample.mp3'), name: String(q.voiceName || ''), denoise: q.denoise === '1' })
+        api.log.info('Breeze：样本已上传，生成了克隆预览')
+        return { ok: true, ...r, message: r.requiresVerification ? '预览生成了，但 BreezeBlue 要求先验证声音（到 BreezeBlue 网页端按提示完成），验证后才能保存' : '预览生成好了，听一下，满意就保存' }
+      } catch (error) {
+        return { ok: false, message: String(error.message || error) }
+      }
+    })
+    api.route('/voice/breeze/preview', async (req) => {
+      try {
+        const buf = await breezePreviewAudio({ apiKey: breezeKey(), generatedVoiceId: String(http.query(req).id || '') })
+        return { ok: true, mime: 'audio/mpeg', data: buf.toString('base64') }
+      } catch (error) {
+        return { ok: false, message: String(error.message || error) }
+      }
+    })
+    api.route('/voice/breeze/save', async (req) => {
+      const blocked = needConsent()
+      if (blocked) return blocked
+      const b = await http.body(req)
+      try {
+        const r = await breezeSaveVoice({ apiKey: breezeKey(), generatedVoiceId: String(b.id || ''), name: String(b.name || ''), language: api.config().voice.breeze.language || 'zh' })
+        api.setConfig({ voice: { engine: 'breeze', breeze: { voiceId: r.voiceId, voiceName: r.name } } })
+        api.log.info('Breeze：声音已保存 ' + r.voiceId)
+        return { ok: true, ...r, message: '保存好了，说话引擎已切到 BreezeBlue' }
+      } catch (error) {
+        return { ok: false, message: String(error.message || error) }
+      }
+    })
 
     // DSH 自带语音识别：看状态 / 下载模型
     const stt = () => api.dsh.get('speechToText')
