@@ -3,6 +3,7 @@
 //   兜底：Windows 自带的中文语音（System.Speech / Huihui），什么都不装也能用（只有 Windows 有）。
 // 管线：文字 → TTS → 文件路径。任何一步失败由调用方退回发文字。（RVC 音色目前用在翻唱上，见 src/song/）
 
+import { CLONE_ENGINES, hasVoiceConsent } from '../features/voice-consent.js'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, statSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { buildWav } from './wav.js'
@@ -287,7 +288,12 @@ export async function textToSpeech(text, opt = {}, log) {
   if (!clean) throw new Error('没有要念的文字')
   let file = ''
   let engine = ''
-  const local = { cosyvoice: cosyvoiceSynth, gptsovits: gptsovitsSynth, http: httpSynth }[opt.engine]
+  let local = { cosyvoice: cosyvoiceSynth, gptsovits: gptsovitsSynth, http: httpSynth }[opt.engine]
+  // fork：没确认声音授权声明，不用本地克隆音色引擎（见 ../features/voice-consent.js）
+  if (local && CLONE_ENGINES.includes(opt.engine) && !hasVoiceConsent(opt)) {
+    log?.warn(`还没在「语音」页确认声音授权声明，先不用 ${opt.engine}，改用在线语音`)
+    local = null
+  }
   if (local) {
     try {
       file = await local(clean, opt[opt.engine] || {})

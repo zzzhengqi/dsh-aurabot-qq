@@ -712,7 +712,7 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
       { id: 'logs', label: '日志' },
     ]
     // 内置标签页属于哪个模块：模块都没在跑就不显示这一页
-    const TAB_MODS = { voice: ['voice'], stickers: ['stickers'], imagegen: ['imagegen'], diary: ['diary', 'qzone-social'], speakup: ['speakup', 'purpose'], pet: ['pet'], mood: ['mood', 'memory'], persona: ['memory'], song: ['song'], bili: ['bili'], douyin: ['douyin'], heybox: ['heybox'] }
+    const TAB_MODS = { voice: ['voice'], stickers: ['stickers'], imagegen: ['imagegen'], diary: ['diary', 'qzone-social'], speakup: ['speakup', 'purpose'], pet: ['pet', 'petlink'], mood: ['mood', 'memory'], persona: ['memory'], song: ['song'], bili: ['bili'], douyin: ['douyin'], heybox: ['heybox'] }
     const modOn = (st, id) => (st.modules || []).some((m) => m.id === id && m.running)
 
     // 两层导航：上面一排是分组，下面一排是这组里的页面；每组记住上次看的那页，Alt+K 查找功能
@@ -1401,7 +1401,7 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
         h(ProfilePerms, { st, draft, setDraft }),
         h(Card, { title: '白名单', desc: '只有名单里的人和群，ta才会理。一行一个号码。' },
           h(Row, { label: '私聊白名单', hint: '主人默认就在里面。' }, f.list('allow.private', { placeholder: '每行一个 QQ 号', numbers: true })),
-          h(Row, { label: '群白名单', hint: '把机器人拉进群后，把群号加到这里。' }, f.list('allow.groups', { placeholder: '每行一个群号', numbers: true })),
+          h(Row, { label: '群白名单', hint: '把机器人拉进群后，把群号加到这里；还要在「聊天」页打开「群聊」总开关（默认关）。' }, f.list('allow.groups', { placeholder: '每行一个群号', numbers: true })),
         ),
         modOn(st, 'group-admin') ? h(GroupRoles, null) : null,
         h(CommandList, null),
@@ -1536,6 +1536,7 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
       const overrides = draft.group.overrides || {}
       const [newGid, setNewGid] = useState('')
       return h('div', { className: 'ab-grid' },
+        h(Card, { title: '群聊', right: f.sw('groupChat'), desc: '默认关：主打私聊陪伴。打开后ta也会在群白名单（「权限」页）里的群聊天；下面的群聊设置只在打开时生效。' }),
         h(Card, { title: '连发合并', right: f.sw('merge.enabled'), desc: '人常常一口气发好几句。打开后ta会等对方说完再一起回，而不是一句一回。' },
           h(Row, { label: '对方停顿多久算说完' }, f.range('merge.waitSec', 0.5, 10, 0.5, (v) => v + ' 秒')),
           h(Row, { label: '最多等多久', hint: '对方一直在发也最多等这么久' }, f.range('merge.maxSec', 2, 30, 1, (v) => v + ' 秒')),
@@ -1719,6 +1720,7 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
       const [txt, setTxt] = useState('晚安啦，今天也辛苦了，明天见～')
       const [src, setSrc] = useState('')
       return h('div', { className: 'ab-grid' },
+        h(VoiceConsentCard, { toast }),
         h(Card, { title: '说话（文字转语音）', right: f.sw('voice.enabled'), desc: '回复里写了 <voice>…</voice> 的部分会变成 QQ 语音条；对方明确要语音时一定发语音；短回复也有一定概率整条变语音。' },
           h('div', { style: { margin: '4px 0 12px' } }, f.choices('voice.engine', [
             { value: 'auto', label: '自动', desc: 'edge-tts 优先，不行用 Windows 语音' },
@@ -2289,6 +2291,40 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
       const why = i >= 0 ? rest.slice(i + 1).replace(/）\s*$/, '') : ''
       return { action: m[1], status, why, text: rest }
     }
+    /** fork：声音授权声明。勾选即存（走 /voice/consent），导入音色 / 用本地克隆音色前必须勾选。 */
+    const VOICE_CONSENT_TEXT = '我确认：导入或使用的声音是我本人的，或者我已经取得声音主人的同意（已故亲人的声音由我作为近亲属使用），只供我自己私下使用，不用来冒充他人、诈骗或传播。由此产生的责任由我自己承担。'
+    function VoiceConsentCard({ toast }) {
+      const [c, setC] = useState(null)
+      useEffect(() => { get('/state').then((r) => setC((r && r.config && r.config.voice && r.config.voice.consent) || { accepted: false })) }, [])
+      if (!c) return null
+      const toggle = async (accepted) => {
+        const r = await post('/voice/consent', { accepted })
+        if (r && r.ok) { setC(r.consent); toast(accepted ? '已确认声明' : '已撤回声明', 'ok') } else toast((r && r.message) || '没保存上', 'err')
+      }
+      return h(Card, { title: '声音授权声明', desc: '用自定义音色（导入 RVC 音色、本地 CosyVoice / GPT-SoVITS 克隆音色）之前，需要你确认下面这段话。没确认时，导入会被拒绝，本地克隆引擎也会自动换回在线语音。' },
+        h('label', { className: 'ab-flex', style: { alignItems: 'flex-start', gap: 8, cursor: 'pointer' } },
+          h('input', { type: 'checkbox', checked: Boolean(c.accepted), onChange: (e) => toggle(e.target.checked), style: { marginTop: 4 } }),
+          h('span', null, VOICE_CONSENT_TEXT)),
+        c.accepted && c.at ? h('div', { className: 'ab-muted ab-small', style: { marginTop: 6 } }, '确认于 ' + new Date(c.at).toLocaleString()) : null)
+    }
+
+    /** fork：桌宠联动（dsh-pet）。即点即存，走 /save 的局部合并。 */
+    function PetLinkCard({ toast }) {
+      const [s, setS] = useState(null)
+      useEffect(() => { get('/state').then((r) => { const e = (r && r.config && r.config.ext && r.config.ext.petlink) || {}; setS({ enabled: false, petId: 'main', scope: 'owner', durationSec: 12, ...e }) }) }, [])
+      if (!s) return null
+      const save = async (patch) => {
+        const next = { ...s, ...patch }
+        setS(next)
+        const r = await post('/save', { ext: { petlink: next } })
+        toast(r && r.ok === false ? (r.message || '没保存上') : '已保存', r && r.ok === false ? 'err' : 'ok')
+      }
+      return h(Card, { title: '桌宠联动（dsh-pet）', right: h('input', { type: 'checkbox', checked: Boolean(s.enabled), onChange: (e) => save({ enabled: e.target.checked }) }), desc: '她在 QQ 里回你的话，同步让桌面上的 dsh-pet 桌宠说出来。需要另外安装 dsh-pet 插件；只搬运已经生成的回复，不调模型、不额外花钱。默认关。' },
+        h(Row, { label: '同步哪些聊天' }, h(Select, { value: s.scope, width: 220, onChange: (v) => save({ scope: v }), options: [{ value: 'owner', label: '只同步和主人的私聊' }, { value: 'all', label: '所有私聊和群' }] })),
+        h(Row, { label: '桌宠 id', hint: 'dsh-pet 里宠物的 id，默认那只叫 main' }, h('input', { className: 'ab-input sm', value: s.petId, onChange: (e) => setS({ ...s, petId: e.target.value }), onBlur: () => save({}) })),
+        h(Row, { label: '气泡显示' }, h('input', { className: 'ab-input sm', type: 'number', min: 3, max: 60, value: s.durationSec, onChange: (e) => setS({ ...s, durationSec: Number(e.target.value) }), onBlur: () => save({}) }), h('span', { className: 'ab-muted' }, ' 秒')))
+    }
+
     function PetPanel({ toast }) {
       const [pet, setPet] = useState(null)
       const [purpose, setPurpose] = useState(null)
@@ -2439,6 +2475,7 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
       const c = bcfg || bh || {}
       const saveBehCfg = async (patch, msg) => { await savePet(patch, msg); setBcfg(null); loadBehavior() }
       return h('div', { className: 'ab-grid' },
+        h(PetLinkCard, { toast }),
         h(Card, { title: '桌宠', desc: '把「大肥鱼」请到桌面上：一个小小的ta待在屏幕角落，主动搭话走气泡；你也可以点ta聊天。' },
         h('div', { className: 'ab-flex', style: { marginBottom: 8 } },
           h('span', { className: 'ab-pill' }, h('i', { className: cx('ab-dot', dotCls) }), state),
@@ -3406,6 +3443,7 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
               h(Btn, { small: true, onClick: () => { try { navigator.clipboard.writeText(['Aurabot ' + st.version + ' 翻唱安装失败', s.install.message, '', s.install.error || '', '', ...(s.install.log || []).slice(-30)].join('\n')); toast('报错复制好了，发给作者就行', 'ok') } catch (e) { toast('复制失败，展开「详细日志」手动复制吧', 'err') } } }, '复制报错'),
               h('span', { className: 'ab-muted ab-small' }, '已经下好的部分不会重下'))) : null,
         ),
+        h(VoiceConsentCard, { toast }),
         h(VoiceImport, { s, toast, onChange: load }),
         h(Card, { title: '声音', desc: '用哪个音色唱、默认变调和语音条的长度。' },
           h(Row, { label: '音色' }, voices.length ? h(Select, { value: draft.song.voice || (voices[0] && voices[0].value), options: voices, onChange: (v) => setDraft(setPath(draft, 'song.voice', v)) }) : h('span', { className: 'ab-muted' }, '还没有模型')),
@@ -5046,7 +5084,7 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
         stickers: Stickers, imagegen: ImageGen, diary: Diary, speakup: SpeakUp, pet: PetPanel, mood: Mood, persona: PersonaMemory, song: Song, bili: Bili, douyin: Douyin, heybox: Heybox, local: LocalApi, security: Security, market: Market, modules: Modules, logs: Logs, about: About, backup: Backup,
       }[curTab.id] || Overview
       // 哪些标签有没保存的改动
-      const TAB_KEYS = { connect: ['snowluma', 'botQQ'], access: ['ownerQQ', 'ownerName', 'ownerLevel', 'approvalNotify', 'approvalViaQQ', 'qqApi', 'longTasks', 'profilePerms', 'allow'], group: ['group', 'merge', 'titleFilter', 'chat'], model: ['model', 'chatModels'], voice: ['voice'], stickers: ['stickers'], imagegen: ['imageGen'], diary: ['diary', 'qzoneSocial'], speakup: ['speakUp'], pet: [], mood: ['mood', 'memory', 'context'], song: ['song'], bili: ['bili'], douyin: ['douyin'], heybox: ['heybox'], local: ['local'], security: ['security', 'update'] }
+      const TAB_KEYS = { connect: ['snowluma', 'botQQ'], access: ['ownerQQ', 'ownerName', 'ownerLevel', 'approvalNotify', 'approvalViaQQ', 'qqApi', 'longTasks', 'profilePerms', 'allow'], group: ['groupChat', 'group', 'merge', 'titleFilter', 'chat'], model: ['model', 'chatModels'], voice: ['voice'], stickers: ['stickers'], imagegen: ['imageGen'], diary: ['diary', 'qzoneSocial'], speakup: ['speakUp'], pet: [], mood: ['mood', 'memory', 'context'], song: ['song'], bili: ['bili'], douyin: ['douyin'], heybox: ['heybox'], local: ['local'], security: ['security', 'update'] }
       const tabDirty = (id) => {
         if (!dirty) return false
         if (id.startsWith('ext:')) { const k = id.slice(4); return JSON.stringify((draft.ext || {})[k]) !== JSON.stringify((cfg.ext || {})[k]) }
@@ -5072,7 +5110,7 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
             mark: (t) => {
               if (tabDirty(t.id)) return h('i', { className: 'dirty', title: '有没保存的改动' })
               if (!t.flag) return null
-              const flag = t.flag === 'group' ? cfg.allow.groups.length > 0 : getPath(cfg, t.flag) ?? t.flagDefault
+              const flag = t.flag === 'group' ? (cfg.groupChat && cfg.allow.groups.length > 0) : getPath(cfg, t.flag) ?? t.flagDefault
               return h('i', { className: cx('ab-dot', flag && 'ok'), title: flag ? '开着' : '关着' })
             },
           }),

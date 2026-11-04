@@ -798,6 +798,7 @@ test('本地 CosyVoice：裸 PCM 包成 WAV 发出语音', async () => {
     res.end(Buffer.alloc(22050 * 2 * 0.5))
   })
   await new Promise((r) => srv.listen(0, '127.0.0.1', r))
+  await fake.call('/voice/consent', { accepted: true }) // fork：本地克隆引擎要先确认声音授权声明
   await fake.call('/save', { voice: { engine: 'cosyvoice', cosyvoice: { url: `http://127.0.0.1:${srv.address().port}`, spkId: '中文女' } } })
   const r = (await fake.call('/voice/test', { text: '你好呀' })).json()
   srv.close()

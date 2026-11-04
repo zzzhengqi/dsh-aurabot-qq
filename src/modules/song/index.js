@@ -1,6 +1,7 @@
 // 内置模块：翻唱。点歌 → 网易云下载 → 分离人声 → RVC 换成她的音色 → 混音 → 发语音条。
 // 换声这一步可以在「本地接口」里接你自己的推理（so-vits-svc、自己训练的 RVC……）；整个模块也可以替换掉。
 
+import { hasVoiceConsent } from '../../features/voice-consent.js'
 import { createSongStudio, checkRoot, listDrives } from '../../song/studio.js'
 import { defineTool, str, int, bool } from '../../tools/tools.js'
 
@@ -56,6 +57,8 @@ export default {
     // 导入音色：面板把文件原样传上来（.zip / .pth / .index），文件名放在 ?name= 里
     api.route('/song/import', async (req) => {
       const name = http.query(req).name || ''
+      // fork：导入音色前必须先确认声音授权声明
+      if (!hasVoiceConsent(api.config().voice)) return { ok: false, needConsent: true, message: '导入音色前，请先在这一页勾选「声音授权声明」' }
       try {
         const buf = await http.raw(req, 1024 * 1024 * 1024)
         if (!buf.length) return { ok: false, message: '文件是空的' }

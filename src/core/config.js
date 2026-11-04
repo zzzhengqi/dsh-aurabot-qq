@@ -1,6 +1,7 @@
 // 插件配置：默认值 + 归一化 + 读写。配置文件 ~/.dsh/plugins-data/aurabot/config.json
 
 import { normalizeContext } from '../features/context-guard.js'
+import { normalizeConsent } from '../features/voice-consent.js'
 import { dataDir, readJson, writeJson } from './store.js'
 import { DEFAULT_GROUP_POLICY } from '../chat/group-policy.js'
 import { LEVELS, PROFILE_PERM_KEYS, PROFILE_PERM_LEVELS, profilePermDefault } from '../chat/access.js'
@@ -25,6 +26,7 @@ export const DEFAULTS = {
   // 定时任务这类没人应答的场合，只有打开这个开关才允许派活。关着 = 一律拒绝（一审 #177 的审批策略）。
   subagentBackground: false,
   allow: { private: [], groups: [] }, // 主人永远能私聊，不用写进白名单
+  groupChat: false, // fork：群聊总开关，默认关（主打私聊陪伴）。打开后仍只回群白名单里的群
   // 用什么接 QQ：snowluma = 插件帮你管 SnowLuma（Windows）；onebot = 接你已有的 OneBot v11 机器人（NapCat、LLOneBot、Lagrange、Docker 里的 SnowLuma……），
   // 这时只按下面 snowluma.httpUrl / wsUrl / token 去连，不启动、不注入任何东西
   gateway: 'snowluma',
@@ -90,6 +92,7 @@ export const DEFAULTS = {
     engine: 'auto',
     cosyvoice: { url: 'http://127.0.0.1:50000', mode: 'sft', spkId: '中文女', instruct: '', sampleRate: 22050 },
     gptsovits: { url: 'http://127.0.0.1:9880', refAudio: '', promptText: '', promptLang: 'zh', textLang: 'zh' },
+    consent: { accepted: false, at: 0 }, // fork：声音授权声明（导入音色 / 用本地克隆音色前必须确认）
     // 通用 HTTP 引擎：GET 时地址里带 {text}；POST 时填接口地址，请求头一行一个，请求体里 {text} 自动替换（已做 JSON 转义）
     http: { urlTemplate: '', method: 'GET', headers: '', body: '', sampleRate: 24000 },
     voice: 'zh-CN-XiaoyiNeural',
@@ -561,6 +564,9 @@ export function normalize(raw) {
   c.memory.vector.enabled = bool(c.memory.vector.enabled, false)
   for (const k of ['baseUrl', 'model', 'apiKey']) c.memory.vector[k] = String(c.memory.vector[k] || '').trim()
   c.context = normalizeContext(c.context)
+  c.voice.consent = normalizeConsent(c.voice.consent)
+  // fork：老配置没有 groupChat 但已经填了群白名单 = 本来就在用群聊，升级后保持打开
+  c.groupChat = raw?.groupChat === undefined ? (Array.isArray(raw?.allow?.groups) && raw.allow.groups.length > 0) : Boolean(raw.groupChat)
   g.interests = (Array.isArray(g.interests) ? g.interests : String(g.interests || '').split(/[\s,，]+/)).map((s) => String(s).trim()).filter(Boolean)
   g.minRelevance = num(g.minRelevance, 0.25, 0, 1)
   // @ 了别人时不算叫她（只挡必回，仍然可以插话）；默认关，保持原行为

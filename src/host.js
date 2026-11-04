@@ -781,12 +781,23 @@ export function apply(ctx) {
 
   route('/state', async () => overview())
 
+  // fork：声音授权声明（勾选 = 用户确认并自担责任；取消勾选 = 撤回）
+  route('/voice/consent', async (req) => {
+    const body = await readBody(req)
+    const accepted = body?.accepted === true
+    setConfig(mergeFromPanel(cfg, { voice: { consent: { accepted, at: accepted ? Date.now() : 0 } } }))
+    log.info(accepted ? '用户确认了声音授权声明' : '用户撤回了声音授权声明')
+    return { ok: true, consent: cfg.voice.consent }
+  })
+
   route('/save', async (req) => {
     const body = await readBody(req)
     const before = cfg
     // 控制台密码不能只改配置（SnowLuma 那边还是旧的）：拿出来单独去 SnowLuma 改
     const newPw = typeof body?.snowluma?.webuiPassword === 'string' ? body.snowluma.webuiPassword : ''
     if (body?.snowluma) delete body.snowluma.webuiPassword
+    // fork：声音授权声明只能走 /voice/consent 改，面板其他页保存时带着的旧值不算数
+    if (body?.voice) delete body.voice.consent
     setConfig(mergeFromPanel(cfg, body))
     let pw = null
     if (newPw && newPw !== before.snowluma.webuiPassword) pw = await snowluma.setPassword(newPw)

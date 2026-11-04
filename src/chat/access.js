@@ -17,6 +17,8 @@ export function checkAllowed(cfg, msg) {
       ? { allowed: true, reason: '私聊白名单' }
       : { allowed: false, reason: '不在私聊白名单' }
   }
+  // fork：群聊总开关，默认关
+  if (cfg.groupChat === false) return { allowed: false, reason: '群聊没打开' }
   const groups = (cfg.allow?.groups || []).map(String)
   return groups.includes(msg.groupId)
     ? { allowed: true, reason: '群白名单' }

@@ -103,7 +103,7 @@ test('拿不到了：没这张编号时给个说法，不报错', async () => {
 test('群里也收得到「她挑」的提示（以前群聊那条路会把它丢掉）', async () => {
   // 上一条用例把模式切成了 auto，这里切回「她挑」
   const cur = api.getConfig()
-  api.setConfig({ ...cur, allow: { ...cur.allow, groups: ['999999'] }, stickers: { ...cur.stickers, collectMode: 'ask' } })
+  api.setConfig({ ...cur, groupChat: true, allow: { ...cur.allow, groups: ['999999'] }, stickers: { ...cur.stickers, collectMode: 'ask' } })
   const before = fake.turns.length
   await api.hub.onMessage({
     post_type: 'message', message_type: 'group', sub_type: 'normal',
