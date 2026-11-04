@@ -47,7 +47,8 @@
     "LICENSE",
     "CHANGELOG.md",
     "README_EN.md",
-    "docs/DESIGN.md"
+    "docs/DESIGN.md",
+    "FORK-CHANGES.md"
   ],
   "repository": {
     "type": "git",
