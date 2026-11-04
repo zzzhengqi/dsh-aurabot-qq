@@ -1,3 +1,8 @@
+> **本项目派生自 [aureth-labs/dsh-aurabot-qq](https://github.com/aureth-labs/dsh-aurabot-qq)（代码 MIT），版权归原作者与贡献者。**
+> 本 fork 定位私聊陪伴：停用了刷 B 站模块；新增对话长度控制（解决越聊越慢、越费钱）、群聊总开关（默认关）、桌宠联动（dsh-pet，默认关）、声音授权声明、BreezeBlue 云端克隆音色。详见 [FORK-CHANGES.md](FORK-CHANGES.md)。
+>
+> ⚠️ 用 QQ 小号经非官方协议登录违反《QQ软件许可及服务协议》第 8.2.2、8.2.3 条，账号可能被限制或封禁。**只用小号，不要用主号。**「大肥鱼」形象素材为 CC BY-NC-SA 4.0，禁止商用。
+
 <div align="center">
 
 <img src="assets/banner.svg" alt="Aurabot · 大肥鱼" width="100%" />
