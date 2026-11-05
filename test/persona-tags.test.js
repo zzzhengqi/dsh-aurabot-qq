@@ -98,6 +98,7 @@ test('群聊合批中混入其他人时不拦', async (t) => {
   cfg.enabled = true
   cfg.dryRun = true
   cfg.allow.groups = ['777']
+  cfg.groupChat = true // fork：群聊总开关默认关
   cfg.memory.dislikeSilence = 1
   Object.assign(cfg.merge, { enabled: true, groupWaitSec: 0.1, groupMaxSec: 1 })
   const fake = createFakeDsh({ brain: async () => '好' })
