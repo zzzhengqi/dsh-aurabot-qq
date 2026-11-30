@@ -2344,6 +2344,7 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
         h(Row, { label: '声音 voice_id', hint: bz.voiceName ? '当前：' + bz.voiceName : '上传样本克隆后会自动填上；也可以填 BreezeBlue 里已有的声音' }, f.text('voice.breeze.voiceId', { size: 'wide', placeholder: 'voc_…' })),
         h(Row, { label: '语速' }, f.range('voice.breeze.speed', 0.5, 2, 0.1, (v) => v + ' 倍')),
         h(Row, { label: '表演提示（可选）', hint: '用中文写，比如「温柔一点，像在耳边轻声说」' }, f.text('voice.breeze.instructions', { size: 'wide' })),
+        h(Row, { label: '桌宠也用这个声音', hint: '装了 dsh-pet 桌宠时，它说话和手势回应都用这个声音。每句话第一次用到时合成一次，之后存在本机直接播放（会消耗少量 BreezeBlue 积分）；关掉就用桌宠自带的语音' }, f.sw('voice.breeze.shareWithPet')),
         h('div', { className: 'ab-section-title' }, '上传样本克隆音色'),
         h('div', { className: 'ab-muted ab-small', style: { marginBottom: 6 } }, '要求：一个人说话、没有背景音乐和杂音，至少 3 秒，不超过 5MB（mp3 / wav 等）。BreezeBlue 只分析前 60 秒、保留最多 30 秒。保存会占用一个声音槽位。需要先勾选上面的「声音授权声明」。'),
         h('div', { className: 'ab-flex' },
@@ -2361,18 +2362,44 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
     /** fork：桌宠联动（dsh-pet）。即点即存，走 /save 的局部合并。 */
     function PetLinkCard({ toast }) {
       const [s, setS] = useState(null)
-      useEffect(() => { get('/state').then((r) => { const e = (r && r.config && r.config.ext && r.config.ext.petlink) || {}; setS({ enabled: false, petId: 'main', scope: 'owner', durationSec: 12, ...e }) }) }, [])
+      const [tokenDraft, setTokenDraft] = useState('')
+      const [testing, setTesting] = useState(false)
+      useEffect(() => {
+        get('/state').then((r) => {
+          const e = (r && r.config && r.config.ext && r.config.ext.petlink) || {}
+          setS({ enabled: false, petId: 'main', petBaseUrl: '', scope: 'owner', durationSec: 12, speak: false, ...e })
+        })
+      }, [])
       if (!s) return null
       const save = async (patch) => {
         const next = { ...s, ...patch }
         setS(next)
-        const r = await post('/save', { ext: { petlink: next } })
+        const payload = { enabled: next.enabled, petId: next.petId, petBaseUrl: String(next.petBaseUrl || '').trim(), scope: next.scope, durationSec: next.durationSec, speak: Boolean(next.speak) }
+        if ('petToken' in patch) payload.petToken = patch.petToken
+        const r = await post('/save', { ext: { petlink: payload } })
+        if (r && r.ok !== false && 'petToken' in patch) {
+          setS((cur) => cur ? { ...cur, petTokenSet: Boolean(patch.petToken) } : cur)
+          setTokenDraft('')
+        }
         toast(r && r.ok === false ? (r.message || '没保存上') : '已保存', r && r.ok === false ? 'err' : 'ok')
       }
-      return h(Card, { title: '桌宠联动（dsh-pet）', right: h('input', { type: 'checkbox', checked: Boolean(s.enabled), onChange: (e) => save({ enabled: e.target.checked }) }), desc: '她在 QQ 里回你的话，同步让桌面上的 dsh-pet 桌宠说出来。需要另外安装 dsh-pet 插件；只搬运已经生成的回复，不调模型、不额外花钱。默认关。' },
+      const sendTest = async () => {
+        setTesting(true)
+        try {
+          const r = await post('/petlink/test', { petBaseUrl: String(s.petBaseUrl || '').trim(), petId: s.petId, speak: Boolean(s.speak), ...(tokenDraft ? { petToken: tokenDraft } : {}) })
+          toast(r && r.message ? r.message : (r && r.ok ? '测试消息已发送' : '测试失败'), r && r.ok ? 'ok' : 'err')
+        } finally { setTesting(false) }
+      }
+      return h(Card, { title: '桌宠联动（dsh-pet）', right: h('input', { type: 'checkbox', checked: Boolean(s.enabled), onChange: (e) => save({ enabled: e.target.checked }) }), desc: '她在 QQ 里回你的话，同步让桌面上的 dsh-pet 桌宠说出来。支持本机桌宠，也支持通过 Tailscale 连到另一台电脑上的桌宠；只搬运已经生成的回复，不调模型、不额外花钱。默认关。' },
         h(Row, { label: '同步哪些聊天' }, h(Select, { value: s.scope, width: 220, onChange: (v) => save({ scope: v }), options: [{ value: 'owner', label: '只同步和主人的私聊' }, { value: 'all', label: '所有私聊和群' }] })),
+        h(Row, { label: '同时念出来', hint: '桌面上的桌宠把她回你的话念出来。用桌宠的语音：免费的微软语音，或者（「语音 → BreezeBlue」里开了「桌宠也用这个声音」时）BreezeBlue 声音——每条回复都要合成一次，中文每字约 2 积分。不用另外去桌宠设置里开「语音播报」。默认关' }, h('input', { type: 'checkbox', checked: Boolean(s.speak), onChange: (e) => save({ speak: e.target.checked }) })),
+        h(Row, { label: '桌宠地址（远程）', hint: '留空 = 本机桌宠；桌宠在另一台电脑上时填那台电脑的 Tailscale 地址和端口（例如 http://100.x.x.x:7340）。仅限自己的 Tailscale 内网使用，切勿暴露到公网' }, h('input', { className: 'ab-input wide', placeholder: '留空 = 本机桌宠；远程填 http://100.x.x.x:7340', value: s.petBaseUrl || '', onChange: (e) => setS({ ...s, petBaseUrl: e.target.value }), onBlur: () => save({}) })),
+        h(Row, { label: '联动密钥（可选）', hint: '跨电脑时可选填，需与桌宠电脑保持一致；留空表示仅靠 Tailscale 内网隔离' },
+          h('input', { className: 'ab-input', type: 'password', placeholder: s.petTokenSet ? '已保存（不改就留空）' : '可选，留空不启用', value: tokenDraft, onChange: (e) => setTokenDraft(e.target.value), onBlur: () => { if (tokenDraft) save({ petToken: tokenDraft }) } }),
+          s.petTokenSet ? h(Btn, { small: true, onClick: () => save({ petToken: null }) }, '清空') : null),
         h(Row, { label: '桌宠 id', hint: 'dsh-pet 里宠物的 id，默认那只叫 main' }, h('input', { className: 'ab-input sm', value: s.petId, onChange: (e) => setS({ ...s, petId: e.target.value }), onBlur: () => save({}) })),
-        h(Row, { label: '气泡显示' }, h('input', { className: 'ab-input sm', type: 'number', min: 3, max: 60, value: s.durationSec, onChange: (e) => setS({ ...s, durationSec: Number(e.target.value) }), onBlur: () => save({}) }), h('span', { className: 'ab-muted' }, ' 秒')))
+        h(Row, { label: '气泡显示' }, h('input', { className: 'ab-input sm', type: 'number', min: 3, max: 60, value: s.durationSec, onChange: (e) => setS({ ...s, durationSec: Number(e.target.value) }), onBlur: () => save({}) }), h('span', { className: 'ab-muted' }, ' 秒')),
+        h(Row, { label: '连通自检', hint: '向当前配置的本机或远程桌宠发一句「联动测试」' }, h(Btn, { small: true, disabled: testing, onClick: sendTest }, testing ? '正在发送…' : '发一条测试消息')))
     }
 
     function PetPanel({ toast }) {

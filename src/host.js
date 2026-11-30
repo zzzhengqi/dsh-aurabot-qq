@@ -38,6 +38,7 @@ import { createBridge } from './core/bridge.js'
 import { createDangerGuard, safeOwnedSession } from './security/danger.js'
 import { setSsrpMode, assertPublicUrl, fetchGuarded } from './core/net.js'
 import { BUILTINS } from './modules/index.js'
+import { createPetVoiceShare, PET_VOICE_SYNC_MS } from './features/pet-voice.js'
 
 export const name = 'aurabot'
 export const inject = ['agents', 'sessions', 'webServer', 'timer', 'workspaceRegistry', 'attachments', 'systemPrompt', 'llm']
@@ -676,6 +677,11 @@ export function apply(ctx) {
   }
   const safe = (fn, label) => () => { Promise.resolve().then(fn).catch((error) => log.warn(`${label}出错：`, error.message)) }
   ctx.effect(() => ctx.interval(safe(watchdog, '看门狗'), 30_000), 'aurabot: 看门狗')
+  // fork：把 BreezeBlue 声音借给 dsh-pet（进程内服务 petApi7340.voice）；dsh-pet 可能晚启动，定时对账
+  const petVoice = createPetVoiceShare({ petApi: () => ctx.get?.('petApi7340'), getConfig, log: logger.child('pet-voice') })
+  ctx.effect(() => ctx.interval(safe(() => petVoice.sync(), '桌宠语音'), PET_VOICE_SYNC_MS), 'aurabot: 桌宠语音')
+  ctx.effect(() => () => petVoice.dispose(), 'aurabot: 桌宠语音注销')
+  setTimeout(safe(() => petVoice.sync(), '桌宠语音'), 1500).unref?.()
   const firstWatch = setTimeout(safe(watchdog, '看门狗'), 3000)
   firstWatch.unref?.()
   ctx.effect(() => () => {

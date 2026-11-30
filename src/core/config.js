@@ -92,7 +92,7 @@ export const DEFAULTS = {
     engine: 'auto',
     cosyvoice: { url: 'http://127.0.0.1:50000', mode: 'sft', spkId: '中文女', instruct: '', sampleRate: 22050 },
     gptsovits: { url: 'http://127.0.0.1:9880', refAudio: '', promptText: '', promptLang: 'zh', textLang: 'zh' },
-    breeze: { apiKey: '', voiceId: '', voiceName: '', model: 'breeze-tts-2', language: 'zh', speed: 1, speakerBoost: true, instructions: '' }, // fork：BreezeBlue 云端语音（克隆音色）
+    breeze: { apiKey: '', voiceId: '', voiceName: '', model: 'breeze-tts-2', language: 'zh', speed: 1, speakerBoost: true, instructions: '', shareWithPet: true }, // fork：BreezeBlue 云端语音（克隆音色）
     consent: { accepted: false, at: 0 }, // fork：声音授权声明（导入音色 / 用本地克隆音色前必须确认）
     // 通用 HTTP 引擎：GET 时地址里带 {text}；POST 时填接口地址，请求头一行一个，请求体里 {text} 自动替换（已做 JSON 转义）
     http: { urlTemplate: '', method: 'GET', headers: '', body: '', sampleRate: 24000 },
@@ -593,6 +593,7 @@ export function normalize(raw) {
     if (!/^[A-Za-z]{2}$/.test(bz.language)) bz.language = 'zh'
     bz.speed = num(bz.speed, 1, 0.5, 2)
     bz.speakerBoost = bool(bz.speakerBoost, true)
+    bz.shareWithPet = bool(bz.shareWithPet, true) // fork：桌宠（dsh-pet）也用这个声音
   }
   c.voice.songVoice = String(c.voice.songVoice || '').slice(0, 120)
   c.voice.songPitch = Math.max(-24, Math.min(24, Math.round(Number(c.voice.songPitch) || 0)))
@@ -662,7 +663,7 @@ export function normalize(raw) {
 }
 
 // 面板里不回传原文的字段：路径（几层都行）
-const SECRETS = [['snowluma', 'webuiPassword'], ['snowluma', 'httpToken'], ['snowluma', 'wsToken'], ['imageGen', 'apiKey'], ['memory', 'vector', 'apiKey'], ['song', 'neteaseCookie'], ['bili', 'cookie'], ['bili', 'sessdata'], ['bili', 'biliJct'], ['heybox', 'cookie'], ['bridge', 'token'], ['voice', 'breeze', 'apiKey']]
+const SECRETS = [['snowluma', 'webuiPassword'], ['snowluma', 'httpToken'], ['snowluma', 'wsToken'], ['imageGen', 'apiKey'], ['memory', 'vector', 'apiKey'], ['song', 'neteaseCookie'], ['bili', 'cookie'], ['bili', 'sessdata'], ['bili', 'biliJct'], ['heybox', 'cookie'], ['bridge', 'token'], ['voice', 'breeze', 'apiKey'], ['ext', 'petlink', 'petToken']]
 // 扩展模块设置里的密码类字段（模块加载时登记）：['ext', 模块id, 字段]
 const extraSecrets = new Map()
 export function registerSecretField(path) { extraSecrets.set(path.join('\u0000'), path) }
