@@ -1023,20 +1023,29 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
           h('span', { className: 'ab-muted ab-small' }, 'SnowLuma 是独立的第三方项目，仅限个人非商业使用；使用非官方 QQ 工具有账号风险，请用小号。')))
     }
 
-    /** 用什么接 QQ：插件帮你管 SnowLuma，或接你已有的 OneBot v11 机器人。 */
+    const LLBOT_DOWNLOAD_PAGE = 'https://github.com/LuckyLilliaDev/LuckyLilliaBot/releases'
+
+    /** 用什么接 QQ：接 OneBot v11 机器人（推荐 LuckyLilliaBot），或兼容本机留存的旧版 SnowLuma。 */
     function GatewayChoice({ draft, setDraft }) {
-      return h(Choices, { value: draft.gateway || 'snowluma', onChange: (v) => setDraft(setPath(draft, 'gateway', v)), options: [
-        { value: 'snowluma', label: '用 SnowLuma（Windows，推荐）', desc: '插件帮你启动、接入机器人号、断线重连' },
-        { value: 'onebot', label: '接我已有的 OneBot 机器人', desc: 'NapCat、LLOneBot、Lagrange、Docker 里的 SnowLuma 等任何 OneBot v11 实现；Linux / Docker 部署选这个' },
+      return h(Choices, { value: draft.gateway || 'onebot', onChange: (v) => setDraft(setPath(draft, 'gateway', v)), options: [
+        { value: 'onebot', label: '接 OneBot v11 机器人（推荐：LuckyLilliaBot / LLBot）', desc: '支持 LuckyLilliaBot（LLOneBot）、Lagrange 等任意 OneBot v11 实现；填正向 WebSocket 地址即可直连' },
+        { value: 'snowluma', label: '用 SnowLuma（仅限本机已留存旧版）', desc: 'SnowLuma 官方仓库已停止公开分发；仅当你电脑里已有旧版 SnowLuma 时选这一项' },
       ] })
     }
 
     /** 已有 OneBot 机器人的地址和令牌。 */
-    function OneBotFields({ draft, f }) {
+    function OneBotFields({ draft, f, setDraft }) {
       return h(Fragment, null,
-        h(Row, { label: 'WebSocket 地址', hint: '正向 WebSocket（OneBot v11），收消息靠它，必填。DSH 在 Docker 里的话，要填 DSH 容器能访问到的地址' }, f.text('snowluma.wsUrl', { size: 'wide', placeholder: 'ws://127.0.0.1:3001' })),
+        h('div', { className: 'ab-steps', style: { marginBottom: 10 } },
+          h('div', { className: 'ab-step' }, h('div', null,
+            h('b', null, '还没有 OneBot 网关？推荐下载 LuckyLilliaBot（LLBot）'),
+            h('div', { className: 'ab-muted ab-small' }, '1) 打开官方发布页下载 LuckyLillia-Desktop-win-x64.zip，解压到纯英文目录并启动，用 QQ 小号扫码登录；2) 在它的 OneBot 11 设置里开启「正向 WebSocket（默认端口 3001）」并保存；3) 下面填 ws://127.0.0.1:3001。'),
+            h('div', { className: 'ab-flex', style: { marginTop: 6 } },
+              h(Btn, { small: true, onClick: () => window.open(LLBOT_DOWNLOAD_PAGE, '_blank') }, '打开 LuckyLilliaBot 下载页 ↗'),
+              setDraft ? h(Btn, { small: true, onClick: () => setDraft(setPath(draft, 'snowluma.wsUrl', 'ws://127.0.0.1:3001')) }, '填入默认地址 ws://127.0.0.1:3001') : null)))),
+        h(Row, { label: 'WebSocket 地址', hint: '正向 WebSocket（OneBot v11），收消息靠它，必填。LuckyLilliaBot 默认端口为 3001' }, f.text('snowluma.wsUrl', { size: 'wide', placeholder: 'ws://127.0.0.1:3001' })),
         h(Row, { label: 'WebSocket 令牌', hint: '对方设了 access_token 就填，没设留空' }, f.text('snowluma.wsToken', { type: 'password', placeholder: draft.snowluma.wsTokenSet ? '已保存' : '没有就留空' })),
-        h(Row, { label: 'HTTP 地址', hint: '可选。填了就用 HTTP 调接口，不填就都走 WebSocket' }, f.text('snowluma.httpUrl', { size: 'wide', placeholder: 'http://127.0.0.1:3000' })),
+        h(Row, { label: 'HTTP 地址', hint: '可选。填了就用 HTTP 调接口，不填就都走 WebSocket（LuckyLilliaBot 默认 3000）' }, f.text('snowluma.httpUrl', { size: 'wide', placeholder: 'http://127.0.0.1:3000' })),
         h(Row, { label: 'HTTP 令牌' }, f.text('snowluma.httpToken', { type: 'password', placeholder: draft.snowluma.httpTokenSet ? '已保存' : '没有就留空' })))
     }
 
@@ -1057,8 +1066,8 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
         h(Btn, { small: true, onClick: async () => { const r = await post('/onebot/reconnect'); toast(r.message, r.ok ? 'ok' : 'err'); reload() } }, '重新连接'))
       return h('div', { className: 'ab-grid' },
         h(Card, { title: '用什么接 QQ', right: openWizard ? h(Btn, { small: true, kind: 'ghost', onClick: openWizard }, '重新走一遍设置向导') : null }, h(GatewayChoice, { draft, setDraft })),
-        external ? h(Card, { title: '接上 QQ（已有的 OneBot 机器人）', desc: '让你的 OneBot 服务登录机器人号 ' + (draft.botQQ || '') + '，把它的正向 WebSocket 地址填在这里，保存后插件就会去连。插件只连接，不会启动或注入任何东西；连上后会先核对登录的是不是机器人号，不是就断开。' },
-          h(OneBotFields, { draft, f }),
+        external ? h(Card, { title: '接上 QQ（OneBot v11 机器人）', desc: '让你的 OneBot 服务（推荐 LuckyLilliaBot）登录机器人号 ' + (draft.botQQ || '') + '，开启正向 WebSocket 后把地址填在这里，保存后插件就会去连。连上后会先核对登录的是不是机器人号，不是就断开。' },
+          h(OneBotFields, { draft, f, setDraft }),
           h(Row, { label: '机器人 QQ 号' }, f.text('botQQ')),
           testBtns) :
         h(Card, { title: '接上 QQ（SnowLuma）', desc: 'SnowLuma 是让机器人号上线的 QQ 网关。按协议规定它需要你自己下载、解压并同意它的用户协议；控制台密码、启动、接入、断线重连都交给 Aurabot。',
@@ -4965,6 +4974,16 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
       const login = st.onebot.login
       const [procs, setProcs] = useState(null)
       const [live, setLive] = useState('dry')
+      // fork：全新未配置且本机未装 SnowLuma 时，默认切到 OneBot v11（LuckyLilliaBot），避免新人误点已失效的 SnowLuma 下载页
+      useEffect(() => {
+        if (!st.config.setupDone && !sl.installed && !st.config.snowluma?.dir && draft.gateway !== 'onebot') {
+          setDraft((cur) => {
+            let next = setPath(cur, 'gateway', 'onebot')
+            if (!next.snowluma?.wsUrl) next = setPath(next, 'snowluma.wsUrl', 'ws://127.0.0.1:3001')
+            return next
+          })
+        }
+      }, [])
       const qqOk = /^\d{5,11}$/.test(draft.botQQ || '') && /^\d{5,11}$/.test(draft.ownerQQ || '') && draft.botQQ !== draft.ownerQQ
       const external = draft.gateway === 'onebot'
       const verified = conn && login && String(login.uin) === String(st.config.botQQ) && !st.onebot.problem
@@ -4988,11 +5007,11 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
           h(Row, { label: 'ta怎么称呼你' }, f.text('ownerName', { placeholder: '主人' })),
           h(Row, { label: '工作区文件夹', hint: 'ta在 QQ 会话里读写文件的地方，C 盘空间紧就放到别的盘，比如 D:\\Aurabot\\qq-chats。填完整路径，留空用默认位置。以后想换，在「连接」页能搬。聊天记录和记忆在用户目录的 .dsh 里，不在这个文件夹' }, f.text('workspaceDir', { size: 'wide', placeholder: st.workspaceDir || '' })),
           draft.botQQ && draft.ownerQQ && draft.botQQ === draft.ownerQQ ? h('div', { className: 'ab-note err' }, '机器人号和主人号不能是同一个。') : null),
-        // 1. SnowLuma，或接已有的 OneBot 机器人
+        // 1. OneBot v11 机器人（推荐 LuckyLilliaBot），或兼容旧版 SnowLuma
         external ? h('div', null,
           h(GatewayChoice, { draft, setDraft }),
-          h('p', { className: 'ab-desc', style: { marginTop: 10 } }, '让你的 OneBot 服务（NapCat、LLOneBot、Lagrange、Docker 里的 SnowLuma……）登录机器人号，把它的正向 WebSocket 地址填在下面。插件只连接，不会启动或注入任何东西。'),
-          h(OneBotFields, { draft, f })) :
+          h('p', { className: 'ab-desc', style: { marginTop: 10 } }, '使用 LuckyLilliaBot（LLBot）等任意 OneBot v11 网关登录机器人小号，开启「正向 WebSocket」后把地址填在下面。插件只连接，不会注入或改动你的主号 QQ。'),
+          h(OneBotFields, { draft, f, setDraft })) :
         h('div', null,
           h(GatewayChoice, { draft, setDraft }),
           h('p', { className: 'ab-desc', style: { marginTop: 10 } }, 'SnowLuma 是让机器人号上线的 QQ 网关。它的协议不允许别的程序自动下载安装，所以这一步要你自己来（只用做一次）。'),

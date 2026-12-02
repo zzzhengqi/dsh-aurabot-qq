@@ -54,6 +54,10 @@
 
 代码：`src/voice/breeze.js`；测试：`test/breeze.test.js`。
 
+## 7. QQ 网关默认指引切换为 LuckyLilliaBot（OneBot v11）
+
+因上游 SnowLuma 仓库停止公开分发，向导与「连接」页优先推荐通过标准 OneBot v11 协议连接开源的 **LuckyLilliaBot（LLBot）**（提供 Windows 图形桌面端，开启正向 WebSocket `ws://127.0.0.1:3001` 即可直连）；本机已留存旧版 SnowLuma 的老用户仍可照常兼容使用。
+
 ## 测试
 
 全量 1226 条：1221 通过，0 失败（其余为跳过项，与上游一致）。
